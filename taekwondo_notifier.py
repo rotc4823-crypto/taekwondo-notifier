@@ -28,19 +28,21 @@ def fetch(url, data=None, headers=None):
 
 
 def kta_items():
-    """대한태권도협회(KTA) 공지: 품새·겨루기 심판, 심판자격연수, 경기규칙강습회 관련 공고"""
+    """대한태권도협회(KTA) 공지: 품새 심판 자격 취득 관련 공고만 필터링"""
     page = fetch(KTA_LIST)
     items = []
+    exclude_words = ("심판위원장", "국제심판", "상임심판", "결과", "후보자")
     for m in re.finditer(r'<a[^>]+href="(https://www\.koreataekwondo\.co\.kr/f001/post/(\d+))"[^>]*>(.*?)</a>', page, re.S):
         url, pid, inner = m.groups()
         title = html.unescape(re.sub(r"<[^>]+>", " ", inner))
         title = re.sub(r"\s+", " ", title).strip()
         if not title:
             continue
-        # 심판 관련 글 또는 품새 심판 연수
-        if "심판" in title and any(w in title for w in KTA_WORDS):
+        if any(ex in title for ex in exclude_words):
+            continue
+        if "품새" in title and "심판" in title and any(w in title for w in KTA_WORDS):
             items.append({"id": "kta-" + pid, "src": "대한태권도협회", "title": title, "url": url, "extra": ""})
-        elif "품새" in title and any(w in title for w in ("심판", "강습", "연수")):
+        elif "품새" in title and "심판자격연수" in title:
             items.append({"id": "kta-" + pid, "src": "대한태권도협회", "title": title, "url": url, "extra": ""})
     seen, out = set(), []
     for i in items:
