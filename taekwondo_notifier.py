@@ -15,7 +15,7 @@ KTA_LIST = "https://www.koreataekwondo.co.kr/f001"
 WTA_API = "https://wta.kukkiwon.or.kr/api/recruit/getRecruitList"
 WTA_PAGE = "https://wta.kukkiwon.or.kr/kr/recruit/list?menuid=80&topMenuid=79"
 
-KTA_WORDS = ("연수", "강습", "교육", "아카데미", "양성")
+KTA_WORDS = ("연수", "강습", "교육", "아카데미", "양성", "모집")
 
 
 def fetch(url, data=None, headers=None):
@@ -28,18 +28,20 @@ def fetch(url, data=None, headers=None):
 
 
 def kta_items():
-    """대한태권도협회 공지: 제목에 '심판'과 연수/강습/교육 계열 단어가 있는 글"""
+    """대한태권도협회(KTA) 공지: 품새·겨루기 심판, 심판자격연수, 경기규칙강습회 관련 공고"""
     page = fetch(KTA_LIST)
     items = []
     for m in re.finditer(r'<a[^>]+href="(https://www\.koreataekwondo\.co\.kr/f001/post/(\d+))"[^>]*>(.*?)</a>', page, re.S):
         url, pid, inner = m.groups()
         title = html.unescape(re.sub(r"<[^>]+>", " ", inner))
         title = re.sub(r"\s+", " ", title).strip()
-        if not title or "심판" not in title:
+        if not title:
             continue
-        if not any(w in title for w in KTA_WORDS):
-            continue
-        items.append({"id": "kta-" + pid, "src": "대한태권도협회", "title": title, "url": url, "extra": ""})
+        # 심판 관련 글 또는 품새 심판 연수
+        if "심판" in title and any(w in title for w in KTA_WORDS):
+            items.append({"id": "kta-" + pid, "src": "대한태권도협회", "title": title, "url": url, "extra": ""})
+        elif "품새" in title and any(w in title for w in ("심판", "강습", "연수")):
+            items.append({"id": "kta-" + pid, "src": "대한태권도협회", "title": title, "url": url, "extra": ""})
     seen, out = set(), []
     for i in items:
         if i["id"] not in seen:
@@ -49,26 +51,29 @@ def kta_items():
 
 
 def wta_items():
-    """국기원 세계태권도연수원 모집공고: 제목에 '심사위원' 또는 승품/승단 심사 관련 글"""
+    """국기원 세계태권도연수원(WTA) 모집공고: 승품·단 심사위원, 2급/국제 태권도사범, 연간일정 공고"""
     body = json.dumps({"page": 1, "offset": 0, "limit": 100,
                        "data": {"languageType": "$KR", "cosWay": "", "applyOnly": False}}).encode()
     res = json.loads(fetch(WTA_API, body, {"Content-Type": "application/json"}))
     out = []
+    target_keywords = ("심사위원", "승품", "승단", "사범", "지도자", "연간일정", "연수일정")
     for o in res.get("data") or []:
         title = (o.get("title") or "").replace(";;", " / ")
-        if "심사위원" not in title and "승품" not in title and "승단" not in title:
+        if not any(k in title for k in target_keywords):
             continue
         rng = o.get("recruitDateRange") or {}
         extra = ""
         if rng.get("startDate"):
             extra = f"접수기간: {rng['startDate']} ~ {rng.get('endDate')}"
+        cos_name = o.get("cosWayName", "")
+        suffix = f" ({cos_name})" if cos_name else ""
         out.append({"id": "wta-%s" % o.get("id"), "src": "국기원 세계태권도연수원",
-                    "title": f"{title} ({o.get('cosWayName', '')})", "url": WTA_PAGE, "extra": extra})
+                    "title": f"{title}{suffix}", "url": WTA_PAGE, "extra": extra})
     return out
 
 
 def kgta_items():
-    """경기도태권도협회 RSS(공지사항 게시판 /39/): 고단자 또는 6단 심사 안내 글만"""
+    """경기도태권도협회 RSS(공지사항 게시판 /39/): 6단 단증 수령 및 고단자 안내"""
     xml = fetch("https://kgta.org/rss")
     entries = re.findall(r"<item>(.*?)</item>", xml, re.S)
     print("KGTA RSS 항목", len(entries))
@@ -83,7 +88,7 @@ def kgta_items():
         m = re.search(r"kgta\.org/39/\?idx=(\d+)", link)
         if not m:
             continue
-        if "고단자" not in title and not re.search(r"6\s*단|6\s*-\s*9\s*단", title):
+        if "고단자" not in title and not re.search(r"6\s*단|6\s*-\s*9\s*단|단증", title):
             continue
         out.append({"id": "kgta-" + m.group(1), "src": "경기도태권도협회", "title": title, "url": link, "extra": ""})
     return out
